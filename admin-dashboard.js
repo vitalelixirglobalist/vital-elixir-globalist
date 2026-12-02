@@ -1,6 +1,6 @@
 import { auth, db } from './firebase-config.js';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
-import { collection, doc, getDoc, getDocs, getCountFromServer, onSnapshot, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
+import { collection, doc, getDoc, getDocs, getCountFromServer, onSnapshot, updateDoc, deleteDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
 
 // Admin cart removal deletes only the confirmed item document; other cart records are untouched.
 const el = id => document.getElementById(id);
@@ -203,6 +203,14 @@ function createCustomerCard(uid, data) {
     '<p class="text-xs text-slate-500 mt-1">Orders: <span class="orderCount">—</span></p></div></header>' +
     '<details class="cartDetails"><summary><span class="cartSummary">Cart · loading</span><span class="flex gap-2 items-center text-xs"><span class="cartCount text-slate-500">—</span><span class="chevron text-slate-400">⌄</span></span></summary>' +
     '<div class="cartContent text-sm" aria-live="polite"><p class="text-xs muted">Loading cart…</p></div><p class="cartActionStatus text-xs mt-1" role="status"></p></details>' +
+    '<details class="addMedicinePanel"><summary><span>Add medicine to cart</span><span class="chevron text-slate-400">⌄</span></summary>' +
+    '<form class="addMedicineForm grid gap-2 mt-2">' +
+    '<label class="text-xs font-semibold">Search published catalogue<input type="search" class="addMedicineSearch field-input mt-1" placeholder="Medicine name, brand or composition" autocomplete="off"></label>' +
+    '<label class="text-xs font-semibold">Medicine<select class="addMedicineSelect field-input mt-1" required></select></label>' +
+    '<label class="text-xs font-semibold">Number of packs<input type="number" class="addMedicineQty field-input mt-1" min="1" step="1" value="1" required></label>' +
+    '<p class="text-xs muted">Uses the published catalogue pack size and pricing. Existing selection quantities are replaced only after confirmation.</p>' +
+    '<button type="submit" class="addMedicineSubmit bg-blue-700 hover:bg-blue-800 text-white rounded-lg px-3 py-2 text-xs font-semibold">Add to customer cart</button>' +
+    '<p class="addMedicineFeedback text-xs" role="status" aria-live="polite"></p></form></details>' +
     '<details><summary>Submit Request clicks <span class="clickCount text-xs muted">Loading…</span></summary><div class="clickHistory text-xs muted mt-2">Loading events…</div></details>' +
     '<form class="customerForm text-sm">' +
     '<details><summary>Contact & CRM <span class="chevron text-slate-400">⌄</span></summary>' +
@@ -212,6 +220,83 @@ function createCustomerCard(uid, data) {
     '<div class="mt-2 flex items-center justify-between gap-2">' +
     '<span class="saveFeedback text-xs text-slate-500" role="status"></span>' +
     '<button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">Save changes</button></div></form>';
+  const addPanel = card.querySelector('.addMedicinePanel');
+  const addSearch = addPanel.querySelector('.addMedicineSearch');
+  const addSelect = addPanel.querySelector('.addMedicineSelect');
+  const addQty = addPanel.querySelector('.addMedicineQty');
+  const addButton = addPanel.querySelector('.addMedicineSubmit');
+  const addFeedback = addPanel.querySelector('.addMedicineFeedback');
+  let productMatches = [];
+  function refreshMedicineChoices() {
+    const term = addSearch.value.trim().toLowerCase();
+    const engine = window.vitalPricingV2;
+    productMatches = catalogue.filter(p => engine?.isReady?.(p) &&
+      [p.name, p.brand, p.composition, p.manager_key].some(v => String(v || '').toLowerCase().includes(term))).slice(0, 60);
+    addSelect.replaceChildren();
+    for (const p of productMatches) {
+      const option = document.createElement('option');
+      option.value = p.manager_key;
+      option.textContent = p.name + ' · ' + (p.brand || 'Generic') + ' · ' + p.packaging.label;
+      addSelect.append(option);
+    }
+    addSelect.disabled = !productMatches.length;
+    addButton.disabled = !productMatches.length;
+    addFeedback.textContent = productMatches.length ? '' :
+      (catalogueWarning || 'No matching catalogue medicines with published V2 pricing.');
+    updateQtyLimit();
+  }
+  function updateQtyLimit() {
+    const p = productMatches.find(p => p.manager_key === addSelect.value);
+    const max = p ? window.vitalPricingV2.maxPacks(p) : 0;
+    addQty.max = String(max || 1);
+    addQty.title = p ? 'Maximum ' + max + ' ' + p.packaging.pack_unit + '(s)' : '';
+  }
+  addSearch.addEventListener('input', refreshMedicineChoices);
+  addSelect.addEventListener('change', updateQtyLimit);
+  addPanel.addEventListener('toggle', () => {
+    if (addPanel.open) refreshMedicineChoices();
+  });
+  addPanel.querySelector('.addMedicineForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const product = productMatches.find(p => p.manager_key === addSelect.value);
+    if (!product) { addFeedback.textContent = 'Select a published catalogue medicine.'; return; }
+    const raw = addQty.value.trim();
+    if (!/^[1-9][0-9]*$/.test(raw)) {
+      addFeedback.textContent = 'Enter a positive whole number of packs.'; return;
+    }
+    const count = Number(raw);
+    let item;
+    try { item = window.vitalPricingV2.cartItem(product, count); }
+    catch (error) { addFeedback.textContent = error.message; return; }
+    const cartRef = doc(db, 'users', uid, 'cart', product.manager_key + '-v2');
+    addButton.disabled = true;
+    addFeedback.textContent = 'Checking customer cart…';
+    try {
+      const existing = await getDoc(cartRef);
+      if (existing.exists() && !window.confirm('This medicine is already in the customer cart. Replace its pack quantity with ' + count + '?')) {
+        addFeedback.textContent = 'No changes made.';
+        return;
+      }
+      const customerName = data.name || data.email || uid;
+      if (!window.confirm('Add ' + product.name + ' (' + count + ' ' + product.packaging.pack_unit + '(s)) to ' + customerName + '\\'s cart?')) {
+        addFeedback.textContent = 'No changes made.';
+        return;
+      }
+      addFeedback.textContent = 'Saving medicine…';
+      await setDoc(cartRef, {
+        ...item,
+        ...(existing.exists() ? {} : { addedAt: serverTimestamp() }),
+        lastAddedAt: serverTimestamp()
+      }, { merge: true });
+      addFeedback.textContent = 'Medicine saved. The live cart will update automatically.';
+      addPanel.open = false;
+    } catch (error) {
+      console.error('Admin add medicine failed', error);
+      addFeedback.textContent = 'Could not add medicine: ' + (error.code || error.message || 'unknown error');
+    } finally {
+      addButton.disabled = !productMatches.length;
+    }
+  });
   const cartContent = card.querySelector('.cartContent');
   cartContent.addEventListener('click', async event => {
     const button = event.target.closest('button.removeCartItem');
