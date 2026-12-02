@@ -1690,8 +1690,11 @@ if (peopleContainer) {
     try{
       const n=selectedV2Selector.getSelection();
       const item=window.vitalPricingV2.cartItem(selectedProduct,n);
-      await window.setDoc(window.doc(window.db,'users',user.uid,'cart',selectedProduct.manager_key+'-v2'),
-        {...item,addedAt:new Date().toISOString()});
+      const cartRef=window.doc(window.db,'users',user.uid,'cart',selectedProduct.manager_key+'-v2');
+      const existing=await window.getDoc(cartRef);
+      await window.setDoc(cartRef,
+        {...item,...(existing.exists()?{}:{addedAt:window.serverTimestamp()}),
+          lastAddedAt:window.serverTimestamp()}, {merge:true});
       const saved=JSON.parse(localStorage.getItem('cart')||'[]');
       localStorage.setItem('cart',JSON.stringify([...saved.filter(x=>x.managerKey!==selectedProduct.manager_key),item]));
       modalOk.textContent='OK';
@@ -1756,22 +1759,13 @@ if (peopleContainer) {
     const cartDocumentId =
       `${selectedProduct.manager_key}-${Number(variant.quantity)}`;
 
-    await window.setDoc(
-
-      window.doc(
-        window.db,
-        'users',
-        user.uid,
-        'cart',
-        cartDocumentId
-      ),
-
-      {
-        ...cartItem,
-        addedAt: new Date().toISOString()
-      }
-
-    );
+    const cartRef=window.doc(window.db,'users',user.uid,'cart',cartDocumentId);
+    const existing=await window.getDoc(cartRef);
+    await window.setDoc(cartRef, {
+      ...cartItem,
+      ...(existing.exists()?{}:{addedAt:window.serverTimestamp()}),
+      lastAddedAt:window.serverTimestamp()
+    }, {merge:true});
 
     modalOk.textContent = "OK";
 
@@ -1917,7 +1911,8 @@ import { auth, db } from './firebase-config.js';
 import {
   doc,
   setDoc,
-  getDoc
+  getDoc,
+  serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
 
 window.auth = auth;
@@ -1925,6 +1920,7 @@ window.db = db;
 window.setDoc = setDoc;
 window.doc = doc;
 window.getDoc = getDoc;
+window.serverTimestamp = serverTimestamp;
 
 </script>
 
