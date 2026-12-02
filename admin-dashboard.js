@@ -1,8 +1,8 @@
 import { auth, db } from './firebase-config.js';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
-import { collection, doc, getDoc, getDocs, getCountFromServer, onSnapshot, updateDoc } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
+import { collection, doc, getDoc, getDocs, getCountFromServer, onSnapshot, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
 
-// Only the admin view changes: customer Firestore cart documents are never rewritten here.
+// Admin cart removal deletes only the confirmed item document; other cart records are untouched.
 const el = id => document.getElementById(id);
 const root = el('adminRoot');
 const status = el('authStatus');
@@ -93,11 +93,16 @@ function filterUsers() {
   }
   el('emptyMessage').classList.toggle('hidden', visible !== 0);
 }
-function cartRow(name, detail, price) {
+function cartRow(name, detail, price, docId) {
+  const remove = docId
+    ? '<button type="button" class="removeCartItem text-xs font-semibold text-red-700 border border-red-200 hover:bg-red-50 rounded px-2 py-1.5" data-cart-doc="' +
+      escapeHtml(docId) + '" aria-label="Remove ' + escapeHtml(name) + ' from customer cart">Remove</button>'
+    : '';
   return '<div class="cart-line">' +
     '<div class="min-w-0"><p class="font-semibold text-slate-800 break-words">' + escapeHtml(name) + '</p>' +
     '<p class="text-xs muted break-words">' + escapeHtml(detail) + '</p></div>' +
-    '<div class="font-semibold whitespace-nowrap">' + (price === null ? '—' : formatUsd(price)) + '</div></div>';
+    '<div class="flex flex-col items-end gap-1"><span class="font-semibold whitespace-nowrap">' +
+    (price === null ? 'Price unavailable' : formatUsd(price)) + '</span>' + remove + '</div></div>';
 }
 function renderCart(uid) {
   const card = cards.get(uid);
@@ -125,18 +130,22 @@ function renderCart(uid) {
   const items = state.items || [];
   let html = '';
   if (state.status === 'ready' && state.mode === 'v2') {
-    html += state.lines.map(line => cartRow(
-      line.name,
-      line.packCount + ' pack(s) · ' + line.units + ' units · ' + line.pack,
-      line.amountUsd
-    )).join('');
+    html += state.lines.map(line => {
+      const item = items.find(saved => saved.managerKey === line.managerKey);
+      return cartRow(
+        line.name,
+        line.packCount + ' pack(s) · ' + line.units + ' units · ' + line.pack,
+        line.amountUsd,
+        item?.docId
+      );
+    }).join('');
   } else {
     html += items.map(item => cartRow(
       item.name || item.composition || 'Medicine',
       (item.pricingMode === 'v2'
         ? (item.packCount || '?') + ' pack(s)'
         : 'Qty ' + (item.selectedQuantity || item.quantity || '?')) +
-      ' · ' + (item.pack || 'Pack unspecified'), null
+      ' · ' + (item.pack || 'Pack unspecified'), null, item.docId
     )).join('');
   }
   if (state.status === 'ready') {
@@ -180,7 +189,7 @@ function createCustomerCard(uid, data) {
     '<div class="text-right shrink-0"><p class="cartBadge text-xs font-bold text-slate-500">Loading…</p>' +
     '<p class="text-xs text-slate-500 mt-1">Orders: <span class="orderCount">—</span></p></div></header>' +
     '<details class="cartDetails"><summary><span class="cartSummary">Cart · loading</span><span class="flex gap-2 items-center text-xs"><span class="cartCount text-slate-500">—</span><span class="chevron text-slate-400">⌄</span></span></summary>' +
-    '<div class="cartContent text-sm" aria-live="polite"><p class="text-xs muted">Loading cart…</p></div></details>' +
+    '<div class="cartContent text-sm" aria-live="polite"><p class="text-xs muted">Loading cart…</p></div><p class="cartActionStatus text-xs mt-1" role="status"></p></details>' +
     '<form class="customerForm text-sm">' +
     '<details><summary>Contact & CRM <span class="chevron text-slate-400">⌄</span></summary>' +
     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">' + detailsFields(data, crmKeys) + '</div></details>' +
@@ -189,6 +198,30 @@ function createCustomerCard(uid, data) {
     '<div class="mt-2 flex items-center justify-between gap-2">' +
     '<span class="saveFeedback text-xs text-slate-500" role="status"></span>' +
     '<button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold">Save changes</button></div></form>';
+  const cartContent = card.querySelector('.cartContent');
+  cartContent.addEventListener('click', async event => {
+    const button = event.target.closest('button.removeCartItem');
+    if (!button || !cartContent.contains(button) || button.disabled) return;
+    const cartDocId = button.dataset.cartDoc;
+    const state = cartStates.get(uid);
+    const selected = state?.items?.find(item => item.docId === cartDocId);
+    if (!selected || !cartDocId || cartDocId.includes('/')) return;
+    const name = selected.name || selected.composition || 'this medicine';
+    if (!window.confirm('Remove "' + name + '" from this customer\'s live cart? This cannot be undone.')) return;
+    const feedback = card.querySelector('.cartActionStatus');
+    button.disabled = true;
+    button.textContent = 'Removing…';
+    feedback.textContent = 'Removing selected item…';
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'cart', cartDocId));
+      feedback.textContent = 'Item removed. Waiting for live cart update…';
+    } catch (error) {
+      console.error('Admin cart item removal failed', error);
+      feedback.textContent = 'Could not remove item: ' + (error.code || 'check Firestore permissions');
+      button.disabled = false;
+      button.textContent = 'Remove';
+    }
+  });
   const form = card.querySelector('.customerForm');
   form.addEventListener('submit', async event => {
     event.preventDefault();
