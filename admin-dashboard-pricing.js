@@ -34,6 +34,7 @@
           const product = byKey.get(line.managerKey);
           const original = bySavedKey.get(line.managerKey);
           return {
+            managerKey: line.managerKey,
             name: product?.name || original?.name || line.managerKey,
             pack: product?.packaging?.label || original?.pack || 'Pack',
             packCount: line.packCount,
