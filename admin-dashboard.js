@@ -278,7 +278,7 @@ function createCustomerCard(uid, data) {
         return;
       }
       const customerName = data.name || data.email || uid;
-      if (!window.confirm('Add ' + product.name + ' (' + count + ' ' + product.packaging.pack_unit + '(s)) to ' + customerName + '\\'s cart?')) {
+      if (!window.confirm(`Add ${product.name} (${count} ${product.packaging.pack_unit}(s)) to ${customerName}'s cart?`)) {
         addFeedback.textContent = 'No changes made.';
         return;
       }
