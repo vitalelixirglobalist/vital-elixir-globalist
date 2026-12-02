@@ -279,7 +279,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js';
     import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.5.0/firebase-auth.js';
-    import { getFirestore, collection, doc, setDoc }
+    import { getFirestore, collection, doc, setDoc, getDoc, serverTimestamp }
 from 'https://www.gstatic.com/firebasejs/12.5.0/firebase-firestore.js';
 
     // Firebase config
@@ -824,8 +824,11 @@ function getPerTablet(variant){
               const item=window.vitalPricingV2.cartItem(p,n);
               const saved=JSON.parse(localStorage.getItem('cart')||'[]');
               localStorage.setItem('cart',JSON.stringify([...saved.filter(x=>x.managerKey!==p.manager_key),item]));
-              await setDoc(doc(db,'users',currentUser.uid,'cart',p.manager_key+'-v2'),
-                {...item,dateAdded:new Date().toISOString()});
+              const cartRef = doc(db,'users',currentUser.uid,'cart',p.manager_key+'-v2');
+              const existing = await getDoc(cartRef);
+              await setDoc(cartRef,
+                {...item, ...(existing.exists() ? {} : {addedAt:serverTimestamp()}),
+                  lastAddedAt:serverTimestamp()}, {merge:true});
               showModal(p.name+' — '+n+' '+p.packaging.pack_unit+'(s) added to cart.',true);
             } catch(error) {
               showModal(error.message||'Unable to add this selection.',false);
@@ -1112,28 +1115,14 @@ card.addEventListener('keydown', (e) => {
 .replace(/[^a-z0-9]+/g, '-')
 .replace(/(^-|-$)/g, '');
 
-await setDoc(
-
-  doc(
-    db,
-    'users',
-    currentUser.uid,
-    'cart',
-    productId
-  ),
-
-  {
-
-    productId,
-
-    ...cartItem,
-
-    dateAdded:
-      new Date().toISOString()
-
-  }
-
-);
+const cartRef = doc(db, 'users', currentUser.uid, 'cart', productId);
+const existing = await getDoc(cartRef);
+await setDoc(cartRef, {
+  productId,
+  ...cartItem,
+  ...(existing.exists() ? {} : { addedAt: serverTimestamp() }),
+  lastAddedAt: serverTimestamp()
+}, { merge: true });
           } catch (error) {
             console.error('Error adding to Firestore cart:', error);
           }
