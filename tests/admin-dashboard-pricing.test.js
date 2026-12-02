@@ -36,6 +36,8 @@ test('one new cart: original published per-pack prices and one shipping charge',
   assert.equal(result.shippingUsd, 35);
   assert.equal(result.finalUsd, 81);
   assert.deepEqual(Array.from(result.lines, x => x.amountUsd), [20, 26]);
+  assert.deepEqual(Array.from(result.lines, x => x.managerKey), ['P1001', 'P1002']);
+  assert.deepEqual(Array.from(result.lines, line => result.items.find(item => item.managerKey === line.managerKey)?.managerKey), ['P1001', 'P1002']);
 });
 
 test('shipping tier comes from whole cart, not from each item', async () => {
