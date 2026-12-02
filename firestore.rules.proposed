@@ -1,52 +1,72 @@
-// PROPOSED / NOT DEPLOYED. Review on the Firestore emulator first.
-// IMPORTANT: Before deploying, grant admin=true custom claims to trusted
-// Firebase Auth UIDs with the Admin SDK from a secure server. These claims
-// cannot be set safely from browser JavaScript. Audit existing user roles
-// and account activity because the previous public rules permitted writes.
-//
-// This template deliberately blocks unauthenticated medication requests.
-// The existing cart.html supports guest requests; use an authenticated
-// checkout or a server-side App Check / anti-abuse submission endpoint before
-// enabling that flow under restricted rules.
+// STAGED RULES — NOT DEPLOYED. Test in Firestore Emulator before publishing.
+// Administrator must have BOTH a trusted Firebase Auth custom claim and
+// a Firestore role. The role field alone is never sufficient.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
-    function isAdmin() {
-      return signedIn() && request.auth.token.admin == true;
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() {
+      return signedIn()
+        && request.auth.token.admin == true
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function validCartTime() {
+      return !request.resource.data.keys().hasAny(['addedAt'])
+        || request.resource.data.addedAt == request.time;
     }
 
     match /users/{uid} {
-      allow get: if isOwner(uid) || isAdmin();
-      allow list: if isAdmin();
-      // Browser registration may only create a normal customer.
-      allow create: if isOwner(uid)
-        && request.resource.data.role == 'customer';
-      // The current user profile screen only reads profile data.
-      // CRM, tracking, roles, and order metadata are admin-controlled.
-      allow update, delete: if isAdmin();
+      allow get: if owner(uid) || admin();
+      allow list: if admin();
+      allow create: if owner(uid)
+        && request.resource.data.role == 'customer'
+        && request.resource.data.keys().hasOnly(['name','email','phone','role','createdAt'])
+        && request.resource.data.email == request.auth.token.email;
+      // No customer-controlled roles, VIP, CRM, tracking or order changes.
+      allow update, delete: if admin();
 
       match /cart/{cartId} {
-        allow read, write: if isOwner(uid) || isAdmin();
+        allow read: if owner(uid) || admin();
+        // Added time is server generated on new cart entries.
+        // Legacy migrations without addedAt remain compatible.
+        allow create: if admin() || (owner(uid) && validCartTime());
+        // Once addedAt exists, customers cannot rewrite or remove it.
+        allow update: if admin() || (owner(uid)
+          && (!resource.data.keys().hasAny(['addedAt'])
+            || (request.resource.data.keys().hasAll(['addedAt'])
+              && request.resource.data.addedAt == resource.data.addedAt)));
+        allow delete: if owner(uid) || admin();
       }
 
       match /orders/{orderId} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow write: if isAdmin();
+        allow read: if owner(uid) || admin();
+        allow write: if admin();
       }
     }
 
     match /medication_requests/{requestId} {
-      allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'new-request';
-      allow get, list: if isAdmin() ||
-        (signedIn() && resource.data.userId == request.auth.uid);
-      allow update, delete: if isAdmin();
+      allow create: if owner(request.resource.data.userId)
+        && request.resource.data.status == 'new-request'
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if admin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if admin();
     }
 
-    // Unknown collections are private by default.
+    // Button-click telemetry is customer-owned on create, admin-readable
+    // afterward. It is a browser-reported event, not a tamper-proof audit.
+    match /request_click_events/{eventId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['userId','eventType','clickedAt'])
+        && request.resource.data.keys().hasAll(['userId','eventType','clickedAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.eventType == 'submit_request_clicked'
+        && request.resource.data.clickedAt == request.time;
+      allow get, list: if admin();
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
