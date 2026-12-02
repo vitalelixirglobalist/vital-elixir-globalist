@@ -14,7 +14,7 @@ service cloud.firestore {
     }
     function validCartTime() {
       return !request.resource.data.keys().hasAny(['addedAt'])
-        || request.resource.data.addedAt == request.time;
+        || request.resource.data.addedAt is timestamp;
     }
 
     match /users/{uid} {
@@ -29,8 +29,9 @@ service cloud.firestore {
 
       match /cart/{cartId} {
         allow read: if owner(uid) || admin();
-        // Added time is server generated on new cart entries.
-        // Legacy migrations without addedAt remain compatible.
+        // New entries normally use serverTimestamp(). Legacy cart migration
+        // can copy a pre-existing timestamp; owner-scoped cart timestamps
+        // are not treated as authoritative audit evidence.
         allow create: if admin() || (owner(uid) && validCartTime());
         // Once addedAt exists, customers cannot rewrite or remove it.
         allow update: if admin() || (owner(uid)
@@ -52,6 +53,22 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow get, list: if admin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow update, delete: if admin();
+    }
+
+    // Tracking form intentionally accepts anonymous submissions.
+    // These are untrusted enquiries, not proof of shipment ownership.
+    // Abuse prevention (App Check/rate limiting) is still required.
+    match /trackingRequests/{requestId} {
+      allow create: if request.resource.data.keys().hasOnly(['trackingId','email','date'])
+        && request.resource.data.keys().hasAll(['trackingId','email','date'])
+        && request.resource.data.trackingId is string
+        && request.resource.data.trackingId.size() > 0
+        && request.resource.data.trackingId.size() <= 120
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.date is string
+        && request.resource.data.date.size() <= 40;
+      allow get, list, update, delete: if admin();
     }
 
     // Button-click telemetry is customer-owned on create, admin-readable
