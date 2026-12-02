@@ -1,0 +1,42 @@
+name: Admin dashboard quote regression tests
+
+on:
+  push:
+    branches: [UI-of-web]
+    paths:
+      - 'admin-dashboard.js'
+      - 'admin-dashboard.html'
+      - 'admin-dashboard-pricing.js'
+      - 'pricing-v2.js'
+      - 'tests/admin-dashboard-pricing.test.js'
+      - 'tests/pricing-v2.test.js'
+      - '.github/workflows/admin-dashboard-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'admin-dashboard.js'
+      - 'admin-dashboard.html'
+      - 'admin-dashboard-pricing.js'
+      - 'pricing-v2.js'
+      - 'tests/admin-dashboard-pricing.test.js'
+      - 'tests/pricing-v2.test.js'
+
+permissions:
+  contents: read
+
+jobs:
+  test-admin-cart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          node --check admin-dashboard.js
+          node --check admin-dashboard-pricing.js
+          node --check pricing-v2.js
+      - name: Run pricing regression tests
+        run: node --test tests/admin-dashboard-pricing.test.js tests/pricing-v2.test.js
