@@ -1,6 +1,6 @@
 import { auth, db } from './firebase-config.js';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
-import { collection, doc, getDoc, getDocs, onSnapshot, updateDoc } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
+import { collection, doc, getDoc, getDocs, getCountFromServer, onSnapshot, updateDoc } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
 
 // Only the admin view changes: customer Firestore cart documents are never rewritten here.
 const el = id => document.getElementById(id);
@@ -32,10 +32,11 @@ function formatUsd(value) {
   return adminPricing.money(safeNumber(value));
 }
 function field(name, label, value, multiline = false) {
-  const id = 'field-' + name;
-  const content = multiline
-    ? '<textarea rows="2" name="' + escapeHtml(name) + '" id="' + id + '" class="field-input resize-y">' + escapeHtml(value) + '</textarea>'
-    : '<input type="text" name="' + escapeHtml(name) + '" id="' + id + '" value="' + escapeHtml(value) + '" class="field-input" autocomplete="off">';
+  const content = name === 'vip'
+    ? '<select name="vip" class="field-input"><option value="No"' + (value === 'Yes' ? '' : ' selected') + '>Normal customer</option><option value="Yes"' + (value === 'Yes' ? ' selected' : '') + '>VIP customer</option></select>'
+    : multiline
+      ? '<textarea rows="2" name="' + escapeHtml(name) + '" class="field-input resize-y">' + escapeHtml(value) + '</textarea>'
+      : '<input type="text" name="' + escapeHtml(name) + '" value="' + escapeHtml(value) + '" class="field-input" autocomplete="off">';
   return '<label class="min-w-0"><span class="field-label">' + escapeHtml(label) + '</span>' + content + '</label>';
 }
 function detailsFields(data, properties) {
@@ -286,9 +287,9 @@ async function loadDashboard() {
     }
     renderMetrics();
     el('loadStatus').textContent = expectedUsers + ' customers · cart updates are live';
-    getDocs(collection(db, 'medication_requests')).then(snapshot => {
+    getCountFromServer(collection(db, 'medication_requests')).then(snapshot => {
       if (session !== currentSession) return;
-      requestCount = snapshot.size;
+      requestCount = snapshot.data().count;
       renderMetrics();
     }).catch(error => {
       if (session !== currentSession) return;
@@ -303,7 +304,7 @@ async function loadDashboard() {
   }
 }
 onAuthStateChanged(auth, async user => {
-  ++currentSession;
+  const checkSession = ++currentSession;
   stopListening();
   root.classList.add('hidden');
   if (!user) {
@@ -313,6 +314,7 @@ onAuthStateChanged(auth, async user => {
   try {
     // UI guard. Actual access MUST also be restricted by deployed Firestore rules.
     const profile = await getDoc(doc(db, 'users', user.uid));
+    if (checkSession !== currentSession) return;
     if (!profile.exists() || profile.data().role !== 'admin') {
       status.textContent = 'Access denied. This account does not have admin access.';
       return;
