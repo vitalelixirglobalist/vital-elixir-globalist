@@ -10,6 +10,7 @@ const usersContainer = el('usersContainer');
 const cards = new Map();
 const cartStates = new Map();
 const orderStates = new Map();
+const clickStates = new Map();
 const subscriptions = [];
 const quoteSerial = new Map();
 const adminPricing = window.adminDashboardPricing;
@@ -27,6 +28,12 @@ function escapeHtml(value) {
 function safeNumber(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
+}
+function formatTimestamp(value) {
+  const date = value?.toDate?.() || (value ? new Date(value) : null);
+  return date && Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat('en-IN', {dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(date) + ' IST'
+    : 'Not recorded (older cart)';
 }
 function formatUsd(value) {
   return adminPricing.money(safeNumber(value));
@@ -50,6 +57,7 @@ function stopListening() {
   cards.clear();
   cartStates.clear();
   orderStates.clear();
+  clickStates.clear();
 }
 function showError(message) {
   el('loadStatus').textContent = message;
@@ -93,14 +101,16 @@ function filterUsers() {
   }
   el('emptyMessage').classList.toggle('hidden', visible !== 0);
 }
-function cartRow(name, detail, price, docId) {
+function cartRow(name, detail, price, docId, addedAt, lastAddedAt) {
   const remove = docId
     ? '<button type="button" class="removeCartItem text-xs font-semibold text-red-700 border border-red-200 hover:bg-red-50 rounded px-2 py-1.5" data-cart-doc="' +
       escapeHtml(docId) + '" aria-label="Remove ' + escapeHtml(name) + ' from customer cart">Remove</button>'
     : '';
   return '<div class="cart-line">' +
     '<div class="min-w-0"><p class="font-semibold text-slate-800 break-words">' + escapeHtml(name) + '</p>' +
-    '<p class="text-xs muted break-words">' + escapeHtml(detail) + '</p></div>' +
+    '<p class="text-xs muted break-words">' + escapeHtml(detail) + '</p>' +
+    '<p class="text-xs muted">Added: ' + escapeHtml(formatTimestamp(addedAt)) + '</p>' +
+    (lastAddedAt ? '<p class="text-xs muted">Last added: ' + escapeHtml(formatTimestamp(lastAddedAt)) + '</p>' : '') + '</div>' +
     '<div class="flex flex-col items-end gap-1"><span class="font-semibold whitespace-nowrap">' +
     (price === null ? 'Price unavailable' : formatUsd(price)) + '</span>' + remove + '</div></div>';
 }
@@ -136,7 +146,9 @@ function renderCart(uid) {
         line.name,
         line.packCount + ' pack(s) · ' + line.units + ' units · ' + line.pack,
         line.amountUsd,
-        item?.docId
+        item?.docId,
+        item?.addedAt || item?.dateAdded,
+        item?.lastAddedAt
       );
     }).join('');
   } else {
@@ -145,7 +157,8 @@ function renderCart(uid) {
       (item.pricingMode === 'v2'
         ? (item.packCount || '?') + ' pack(s)'
         : 'Qty ' + (item.selectedQuantity || item.quantity || '?')) +
-      ' · ' + (item.pack || 'Pack unspecified'), null, item.docId
+      ' · ' + (item.pack || 'Pack unspecified'), null, item.docId,
+      item.addedAt || item.dateAdded, item.lastAddedAt
     )).join('');
   }
   if (state.status === 'ready') {
@@ -190,6 +203,7 @@ function createCustomerCard(uid, data) {
     '<p class="text-xs text-slate-500 mt-1">Orders: <span class="orderCount">—</span></p></div></header>' +
     '<details class="cartDetails"><summary><span class="cartSummary">Cart · loading</span><span class="flex gap-2 items-center text-xs"><span class="cartCount text-slate-500">—</span><span class="chevron text-slate-400">⌄</span></span></summary>' +
     '<div class="cartContent text-sm" aria-live="polite"><p class="text-xs muted">Loading cart…</p></div><p class="cartActionStatus text-xs mt-1" role="status"></p></details>' +
+    '<details><summary>Submit Request clicks <span class="clickCount text-xs muted">Loading…</span></summary><div class="clickHistory text-xs muted mt-2">Loading events…</div></details>' +
     '<form class="customerForm text-sm">' +
     '<details><summary>Contact & CRM <span class="chevron text-slate-400">⌄</span></summary>' +
     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">' + detailsFields(data, crmKeys) + '</div></details>' +
@@ -295,6 +309,7 @@ async function loadDashboard() {
       const card = createCustomerCard(uid, userDoc.data());
       cartStates.set(uid, { status: 'loading', count: 0, items: [] });
       orderStates.set(uid, null);
+      clickStates.set(uid, []);
       const unsub = onSnapshot(collection(db, 'users', uid, 'cart'),
         snapshot => { void updateFromSnapshot(uid, snapshot, session); },
         error => {
@@ -320,6 +335,32 @@ async function loadDashboard() {
     }
     renderMetrics();
     el('loadStatus').textContent = expectedUsers + ' customers · cart updates are live';
+    // Admin-only browser-reported click events. Never shown to customers.
+    getDocs(collection(db, 'request_click_events')).then(snapshot => {
+      if (session !== currentSession) return;
+      const grouped = new Map();
+      for (const saved of snapshot.docs) {
+        const event = saved.data();
+        if (event.eventType !== 'submit_request_clicked' || !cards.has(event.userId)) continue;
+        if (!grouped.has(event.userId)) grouped.set(event.userId, []);
+        grouped.get(event.userId).push(event.clickedAt);
+      }
+      for (const [uid, card] of cards) {
+        const times = (grouped.get(uid) || []).sort((a,b) => (b?.seconds||0)-(a?.seconds||0));
+        clickStates.set(uid, times);
+        card.querySelector('.clickCount').textContent = times.length + ' click(s)';
+        card.querySelector('.clickHistory').textContent = times.length
+          ? times.slice(0, 20).map(formatTimestamp).join(' · ')
+          : 'No recorded clicks yet';
+      }
+    }).catch(error => {
+      if (session !== currentSession) return;
+      console.warn('Click event read failed', error.code || 'error');
+      for (const card of cards.values()) {
+        card.querySelector('.clickCount').textContent = 'Unavailable';
+        card.querySelector('.clickHistory').textContent = 'Check event rules or network';
+      }
+    });
     getCountFromServer(collection(db, 'medication_requests')).then(snapshot => {
       if (session !== currentSession) return;
       requestCount = snapshot.data().count;
