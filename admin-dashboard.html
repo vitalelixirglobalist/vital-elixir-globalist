@@ -1,84 +1,86 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-
-  <title>Admin Dashboard</title>
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Admin Dashboard · Vital Elixir</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="currency-utils.js"></script>
-  <script src="pricing-engine.js"></script>
-  <script src="header.js" defer></script>
+  <script src="pricing-v2.js" defer></script>
+  <script src="quote-api.js" defer></script>
+  <script src="admin-dashboard-pricing.js" defer></script>
+  <style>
+    /* Mobile: compact cards and stacked detail fields. Desktop: two customer cards. */
+    body { font-size: 14px; }
+    .metric { padding: .8rem 1rem; background: white; border-radius: .85rem; border: 1px solid #e2e8f0; }
+    .metric-label { font-size: .72rem; color: #64748b; font-weight: 600; }
+    .metric-value { font-size: 1.4rem; font-weight: 750; color: #0f172a; margin-top: .15rem; }
+    .user-card { min-width: 0; border: 1px solid #e2e8f0; background: white; border-radius: .85rem; padding: .9rem; }
+    .user-card details { border-top: 1px solid #e2e8f0; padding-top: .45rem; margin-top: .5rem; }
+    .user-card summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-weight: 650; padding: .2rem 0; }
+    .user-card summary::marker { content: ""; }
+    .user-card summary::-webkit-details-marker { display: none; }
+    .user-card details[open] summary .chevron { transform: rotate(180deg); }
+    .field-label { display: block; color: #475569; font-size: .72rem; font-weight: 600; margin-bottom: .15rem; }
+    .field-input { display: block; width: 100%; border: 1px solid #cbd5e1; border-radius: .45rem; padding: .4rem .55rem; background: white; min-width: 0; }
+    .field-input:focus { outline: 2px solid #93c5fd; outline-offset: 1px; }
+    .cart-line { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; border-bottom: 1px solid #f1f5f9; padding: .45rem 0; }
+    .cart-line:last-child { border-bottom: 0; }
+    .muted { color: #64748b; }
+    .balance { display: flex; justify-content: space-between; gap: .75rem; padding: .2rem 0; }
+    .balance.total { border-top: 1px solid #cbd5e1; padding-top: .55rem; margin-top: .35rem; font-weight: 750; }
+    .customer-contact { overflow-wrap: anywhere; }
+    @media (min-width: 900px) {
+      .user-card { padding: 1rem 1.1rem; }
+      .metric-value { font-size: 1.65rem; }
+    }
+    @media (max-width: 640px) {
+      .field-input { font-size: 16px; } /* Avoid mobile Safari/Chrome input zoom. */
+      .metric { padding: .65rem .75rem; }
+      .metric-value { font-size: 1.18rem; }
+      .user-card { padding: .7rem .8rem; }
+    }
+  </style>
 </head>
+<body class="bg-slate-100 text-slate-900">
+  <p id="authStatus" role="status" class="mx-auto max-w-screen-2xl px-3 py-4 text-sm text-slate-600">Checking admin access…</p>
+  <main id="adminRoot" class="hidden max-w-screen-2xl mx-auto px-3 sm:px-5 py-4 sm:py-6">
+    <header class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold leading-tight">Admin Dashboard</h1>
+        <p class="text-xs text-slate-500">Live customer carts · Published USD quotations</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="reloadBtn" type="button" class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-sm font-semibold">Refresh users</button>
+        <button id="logoutBtn" type="button" class="rounded-lg bg-red-500 hover:bg-red-600 px-3 py-2 text-white text-sm font-semibold">Logout</button>
+      </div>
+    </header>
 
-<body class="bg-slate-100">
+    <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-3 mb-4" aria-label="Dashboard totals">
+      <div class="metric"><p class="metric-label">Registered users</p><p id="totalUsers" class="metric-value">—</p></div>
+      <div class="metric"><p class="metric-label">Active carts</p><p id="totalCarts" class="metric-value">—</p></div>
+      <div class="metric"><p class="metric-label">Cart items</p><p id="totalCartItems" class="metric-value">—</p></div>
+      <div class="metric"><p class="metric-label">Recorded orders</p><p id="totalOrders" class="metric-value">—</p></div>
+      <div class="metric"><p class="metric-label">Medication requests</p><p id="totalRequests" class="metric-value">—</p></div>
+      <div class="metric"><p class="metric-label">Quoted carts (USD)</p><p id="totalQuotedUsd" class="metric-value">—</p></div>
+    </section>
 
-  <div class="max-w-7xl mx-auto p-8">
-
-    <div class="flex items-center justify-between mb-8">
-
-      <h1 class="text-4xl font-bold">
-        Admin Dashboard
-      </h1>
-
-      <button
-        id="logoutBtn"
-        class="bg-red-500 hover:bg-red-600 text-white px-5 py-2 rounded-lg"
-      >
-        Logout
-      </button>
-
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div class="flex gap-2 flex-1 flex-wrap">
+        <label class="sr-only" for="userSearch">Search customers</label>
+        <input id="userSearch" type="search" placeholder="Search name, email, phone…" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white min-w-0 w-full sm:w-72">
+        <label class="flex items-center gap-2 text-xs sm:text-sm text-slate-600">
+          <input id="onlyActive" type="checkbox" class="accent-blue-600">
+          With cart items only
+        </label>
+      </div>
+      <p id="loadStatus" role="status" class="text-xs text-slate-500">Loading customers…</p>
     </div>
 
-    <div class="grid md:grid-cols-3 gap-6 mb-10">
-
-      <div class="bg-white rounded-2xl p-6 shadow">
-        <h2 class="text-xl font-semibold">
-          Total Users
-        </h2>
-
-        <p id="totalUsers" class="text-4xl font-bold mt-4">
-          0
-        </p>
-      </div>
-
-      <div class="bg-white rounded-2xl p-6 shadow">
-        <h2 class="text-xl font-semibold">
-          Total Orders
-        </h2>
-
-        <p id="totalOrders" class="text-4xl font-bold mt-4">
-          0
-        </p>
-      </div>
-
-      <div class="bg-white rounded-2xl p-6 shadow">
-        <h2 class="text-xl font-semibold">
-          Active Carts
-        </h2>
-
-        <p id="totalCarts" class="text-4xl font-bold mt-4">
-          0
-        </p>
-      </div>
-
-    </div>
-
-    <div class="bg-white rounded-2xl shadow p-6">
-
-      <h2 class="text-2xl font-bold mb-6">
-        Registered Users
-      </h2>
-
-      <div id="usersContainer" class="space-y-4"></div>
-
-        </div>
-
-  </div>
-
+    <section id="usersContainer" class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start" aria-label="Registered customers"></section>
+    <p id="emptyMessage" class="hidden text-sm text-slate-600 bg-white rounded-xl p-5">No customers match your filter.</p>
+    <p class="mt-4 text-xs text-slate-500">Cart quotes use the same published catalogue or legacy quote service as the customer cart. Estimates are not final payment amounts. Live cart updates require Firestore read permissions.</p>
+  </main>
   <script type="module" src="admin-dashboard.js"></script>
-
 </body>
 </html>

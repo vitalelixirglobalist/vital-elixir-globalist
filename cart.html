@@ -320,7 +320,7 @@ body .fab-icon img {
   <script type="module">
     import { auth, db } from './firebase-config.js';
     import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
-    import { collection, addDoc, getDocs, deleteDoc, doc, setDoc, getDoc } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
+    import { collection, addDoc, getDocs, deleteDoc, doc, setDoc, getDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
     const getSelectedCurrency = () => window.pricingEngine.getDisplayedCurrency();
 
     const formatForeignCurrency = (value) =>
@@ -878,7 +878,7 @@ const recoverLegacyCartItemIdentity = async (item) => {
           continue;
         }
         const normalized = item.pricingMode==='v2' ? item : window.pricingEngine.normalizeCartItem(item);
-        await setDoc(doc(db, 'users', uid, 'cart', productId), { ...normalized, id: productId }, { merge: true });
+        await setDoc(doc(db, 'users', uid, 'cart', productId), { ...normalized, id: productId, addedAt: serverTimestamp() }, { merge: true });
       }
       localStorage.removeItem('cart');
       sessionStorage.setItem(sessionKey, 'true');
@@ -1396,7 +1396,22 @@ SUBMIT MEDICATION REQUEST
 ========================================= */
 
 submitMedicationRequestBtn.addEventListener('click', async () => {
-
+  if (!currentUser) {
+    alert('Please log in before submitting your medication request.');
+    return;
+  }
+  if (submitMedicationRequestBtn.disabled) return;
+  submitMedicationRequestBtn.disabled = true;
+  // Browser-reported click, separate from a successfully saved request.
+  try {
+    await addDoc(collection(db, 'request_click_events'), {
+      userId: currentUser.uid,
+      eventType: 'submit_request_clicked',
+      clickedAt: serverTimestamp()
+    });
+  } catch (auditError) {
+    console.warn('Could not record submit click', auditError.code || auditError.message);
+  }
   try {
 
     let cart = [];
@@ -1570,6 +1585,8 @@ const pricingSummary = {
   requestDate:
     new Date().toISOString(),
 
+  createdAt: serverTimestamp(),
+
   userId:
     currentUser?.uid || null
 }
@@ -1591,6 +1608,8 @@ const pricingSummary = {
       "Failed to submit medication request."
     );
 
+  } finally {
+    submitMedicationRequestBtn.disabled = false;
   }
 
 });

@@ -1,0 +1,91 @@
+// STAGED RULES — NOT DEPLOYED. Test in Firestore Emulator before publishing.
+// Administrator must have BOTH a trusted Firebase Auth custom claim and
+// a Firestore role. The role field alone is never sufficient.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() {
+      return signedIn()
+        && request.auth.token.admin == true
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function validCartTime() {
+      return !request.resource.data.keys().hasAny(['addedAt'])
+        || request.resource.data.addedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow get: if owner(uid) || admin();
+      allow list: if admin();
+      allow create: if owner(uid)
+        && request.resource.data.role == 'customer'
+        && request.resource.data.keys().hasOnly(['name','email','phone','role','createdAt'])
+        && request.resource.data.email == request.auth.token.email;
+      // No customer-controlled roles, VIP, CRM, tracking or order changes.
+      allow update, delete: if admin();
+
+      match /cart/{cartId} {
+        allow read: if owner(uid) || admin();
+        // New entries normally use serverTimestamp(). Legacy cart migration
+        // can copy a pre-existing timestamp; owner-scoped cart timestamps
+        // are not treated as authoritative audit evidence.
+        allow create: if admin() || (owner(uid) && validCartTime());
+        // Once addedAt exists, customers cannot rewrite or remove it.
+        allow update: if admin() || (owner(uid)
+          && (!resource.data.keys().hasAny(['addedAt'])
+            || (request.resource.data.keys().hasAll(['addedAt'])
+              && request.resource.data.addedAt == resource.data.addedAt)));
+        allow delete: if owner(uid) || admin();
+      }
+
+      match /orders/{orderId} {
+        allow read: if owner(uid) || admin();
+        allow write: if admin();
+      }
+    }
+
+    match /medication_requests/{requestId} {
+      allow create: if owner(request.resource.data.userId)
+        && request.resource.data.status == 'new-request'
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if admin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if admin();
+    }
+
+    // Tracking form intentionally accepts anonymous submissions.
+    // These are untrusted enquiries, not proof of shipment ownership.
+    // Abuse prevention (App Check/rate limiting) is still required.
+    match /trackingRequests/{requestId} {
+      allow create: if request.resource.data.keys().hasOnly(['trackingId','email','date'])
+        && request.resource.data.keys().hasAll(['trackingId','email','date'])
+        && request.resource.data.trackingId is string
+        && request.resource.data.trackingId.size() > 0
+        && request.resource.data.trackingId.size() <= 120
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.date is string
+        && request.resource.data.date.size() <= 40;
+      allow get, list, update, delete: if admin();
+    }
+
+    // Button-click telemetry is customer-owned on create, admin-readable
+    // afterward. It is a browser-reported event, not a tamper-proof audit.
+    match /request_click_events/{eventId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['userId','eventType','clickedAt'])
+        && request.resource.data.keys().hasAll(['userId','eventType','clickedAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.eventType == 'submit_request_clicked'
+        && request.resource.data.clickedAt == request.time;
+      allow get, list: if admin();
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
