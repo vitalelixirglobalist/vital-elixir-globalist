@@ -866,9 +866,20 @@ function copyProductRates() {
     const productUrl =
       `https://vitalelixirglobalist.com/product-details?mk=${managerKey}`;
 
+    // Use the product's published packaging label as-is (for example,
+    // "10 Capsules/Strip" or "10 Tablets/Strip"). This is independent of
+    // the visitor's selected currency and does not change price calculations.
+    const packSizeLabel = String(
+      selectedProduct.packaging?.label ||
+      selectedProduct.variants?.[0]?.pack ||
+      ''
+    ).trim();
+    const shareDetailsLine =
+      perUnitSummary + (packSizeLabel ? `(${packSizeLabel})` : '');
+
     const shareText =
       `Cost for ${selectedProduct.name}\n` +
-      (perUnitSummary ? `${perUnitSummary}\n` : '') +
+      (shareDetailsLine ? `${shareDetailsLine}\n` : '') +
       `\n${rateLines.join('\n')}` +
       `\n\nShipping and Documentation charges start from ${formatShareAmount(window.pricingEngine.convertUsdToCurrency(35, currency))}` +
       `\n\nvisit web - ${productUrl}`;
