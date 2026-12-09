@@ -785,6 +785,7 @@ function copyProductRates() {
     const formatShareAmount = (amount) => `${formatSharePrice(amount)} ${currency}`;
 
     let rateLines;
+    let perUnitSummary = '';
 
     if (isV2) {
 
@@ -822,11 +823,12 @@ function copyProductRates() {
           pack: packaging.label
         });
         const packLabel = `${packs} ${packs === 1 ? packUnit : packUnit + 's'}`;
-        const perUnitText = perUnitLabel
-          ? ` (${formatShareAmount(price / units)} per ${perUnitLabel})`
-          : '';
+        // Show the per-unit price only once, above all quantity options.
+        if (perUnitLabel && !perUnitSummary) {
+          perUnitSummary = `(${formatShareAmount(price / units)} per ${perUnitLabel})`;
+        }
 
-        return `${quantityLabel} (${packLabel}) for ${formatShareAmount(price)}${perUnitText}`;
+        return `${quantityLabel} (${packLabel}) for ${formatShareAmount(price)}`;
       });
 
     } else {
@@ -846,11 +848,13 @@ function copyProductRates() {
           ? (unit === 'Tablet' || unit === 'Capsule' ? 'pill' : unit.toLowerCase())
           : null;
 
-        const perUnitText = perUnitLabel
-          ? ` (${formatShareAmount(price / quantity)} per ${perUnitLabel})`
-          : '';
+        // Keep the existing regional currency conversion; move the unit
+        // price above the quantity list instead of repeating it per row.
+        if (perUnitLabel && !perUnitSummary) {
+          perUnitSummary = `(${formatShareAmount(price / quantity)} per ${perUnitLabel})`;
+        }
 
-        return `${quantityLabel} for ${formatShareAmount(price)}${perUnitText}`;
+        return `${quantityLabel} for ${formatShareAmount(price)}`;
       });
 
     }
@@ -862,9 +866,21 @@ function copyProductRates() {
     const productUrl =
       `https://vitalelixirglobalist.com/product-details?mk=${managerKey}`;
 
+    // Use the product's published packaging label as-is (for example,
+    // "10 Capsules/Strip" or "10 Tablets/Strip"). This is independent of
+    // the visitor's selected currency and does not change price calculations.
+    const packSizeLabel = String(
+      selectedProduct.packaging?.label ||
+      selectedProduct.variants?.[0]?.pack ||
+      ''
+    ).trim();
+    const shareDetailsLine =
+      perUnitSummary + (packSizeLabel ? `(${packSizeLabel})` : '');
+
     const shareText =
-      `Cost for ${selectedProduct.name}\n\n` +
-      rateLines.join('\n') +
+      `Cost for ${selectedProduct.name}\n` +
+      (shareDetailsLine ? `${shareDetailsLine}\n` : '') +
+      `\n${rateLines.join('\n')}` +
       `\n\nShipping and Documentation charges start from ${formatShareAmount(window.pricingEngine.convertUsdToCurrency(35, currency))}` +
       `\n\nvisit web - ${productUrl}`;
 
