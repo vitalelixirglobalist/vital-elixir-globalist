@@ -8,6 +8,8 @@
     />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="header.css">
+  <link rel="stylesheet" href="catalog-search.css">
+  <script src="catalog-search.js"></script>
   <script src="currency-utils.js"></script>
   <script src="pricing-engine.js"></script>
   <script src="header.js" defer></script>
@@ -205,8 +207,12 @@
   <!-- Search & Category Filter -->
   <div
     class="max-w-7xl mx-auto px-4 mb-8 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
-    <input id="searchBar" type="text" placeholder="Search medicines..."
-      class="w-full md:w-1/2 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand" />
+    <div class="catalog-search-host w-full md:w-1/2">
+      <input id="searchBar" type="search" placeholder="Search medicines..." autocomplete="off" aria-label="Search medicines"
+        class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand" />
+        <div id="catalogSearchSuggestions" class="catalog-search-suggestions" role="listbox" aria-label="Medicine suggestions" hidden></div>
+        <span class="catalog-search-status sr-only" role="status" aria-live="polite"></span>
+    </div>
     <select id="categoryFilter" class="border rounded p-2">
       <option value="all">All Categories</option>
       <option value="Men’s Health">Men’s Health</option>
@@ -814,8 +820,7 @@ function showShareToast(message) {
 }
 
     async function loadProducts() {
-      const res = await fetch('products-data.json', {cache:'no-store'});
-      allProducts = await res.json();
+      allProducts = await window.vegCatalogSearch.loadCatalogue();
     applyInitialFilters();
     }
     function displayProducts(products) {
@@ -1194,10 +1199,7 @@ await setDoc(cartRef, {
  function filterProducts() {
       const query = searchBar.value.toLowerCase();
       const category = categoryFilter.value;
-      const filtered = allProducts.filter((p) =>
-        (category === 'all' || p.category === category) &&
-        (p.name.toLowerCase().includes(query) || p.brand.toLowerCase().includes(query))
-      );
+      const filtered = allProducts.filter((p) => window.vegCatalogSearch.matches(p, query, category));
       displayProducts(filtered);
     }
     function applyInitialFilters() {
