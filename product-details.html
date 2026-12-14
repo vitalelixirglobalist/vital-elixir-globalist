@@ -31,6 +31,14 @@
     }
     .fade-up { animation: floatIn 0.6s ease-out; }
     .glass-card { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); }
+    .detail-catalog-tools {
+      position: sticky;
+      top: 5.2rem;
+      z-index: 40;
+    }
+    @media (max-width: 768px) {
+      .detail-catalog-tools { top: 3.6rem; }
+    }
   </style>
   <script src="dev-fix.js"></script>
     <style>
@@ -173,6 +181,67 @@
     <body class="bg-slate-50 text-slate-800">
     <div id="header-placeholder"></div>
 
+
+  <!-- Catalog navigation stays below the shared fixed header. -->
+  <div class="detail-catalog-tools bg-slate-50 border-b border-slate-200">
+    <form id="detailCatalogSearch" action="/products" method="get"
+      class="max-w-6xl mx-auto px-4 py-3 flex flex-col md:flex-row md:items-center gap-2"
+      role="search">
+      <div class="flex flex-1 min-w-0 gap-2">
+        <input id="detailSearchBar" name="search" type="search" placeholder="Search medicines..."
+          aria-label="Search medicines" autocomplete="off"
+          class="min-w-0 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand bg-white" />
+        <button type="submit" class="shrink-0 px-3 py-2 rounded-lg bg-brand text-white font-semibold">Search</button>
+      </div>
+      <select id="detailCategoryFilter" name="category" aria-label="Medicine category" class="w-full md:w-auto md:max-w-[45%] border rounded p-2 bg-white">
+      <option value="all">All Categories</option>
+      <option value="Men’s Health">Men’s Health</option>
+      <option value="Diabetes & Metabolic Care">Diabetes & Metabolic Care</option>
+      <option value="Dermatology & Skin Care">Dermatology & Skin Care</option>
+      <option value="Eye & Allergy Care">Eye & Allergy Care</option>
+      <option value="Hormonal & Thyroid Care">Hormonal & Thyroid Care</option>
+      <option value="Hormonal / Performance Enhancement">Hormonal / Performance Enhancement</option>
+      <option value="Infection & Antiparasitic Treatments">Infection & Antiparasitic Treatments</option>
+      <option value="Neurology">Neurology</option>
+      <option value="Thyroid Treatment">Thyroid Treatment</option>
+      <option value="Allergy / Anxiety">Allergy / Anxiety</option>
+      <option value="Anti-Malarial / Autoimmune">Anti-Malarial / Autoimmune</option>
+      <option value="Addiction Treatment">Addiction Treatment</option>
+      <option value="Anticoagulant">Anticoagulant</option>
+      <option value="Veterinary / Other Uses">Veterinary / Other Uses</option>
+      <option value="Veterinary / Antiparasitic">Veterinary / Antiparasitic</option>
+      <option value="Hormone Therapy">Hormone Therapy</option>
+      <option value="Supplement">Supplement</option>
+      <option value="Allergy / Asthma">Allergy / Asthma</option>
+    </select>
+    </form>
+  </div>
+  <script>
+    (function () {
+      const form = document.getElementById('detailCatalogSearch');
+      const search = document.getElementById('detailSearchBar');
+      const category = document.getElementById('detailCategoryFilter');
+
+      function navigateToCatalog(includeSearch) {
+        const params = new URLSearchParams();
+        if (category.value !== 'all') params.set('category', category.value);
+        const query = includeSearch ? search.value.trim() : '';
+        // The existing catalog decodes its query parameters twice.
+        // Escape literal percent signs so searches such as 0.1% remain valid.
+        if (query) params.set('search', query.replace(/%/g, '%25'));
+        const suffix = params.toString();
+        window.location.assign('/products' + (suffix ? '?' + suffix : ''));
+      }
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        navigateToCatalog(true);
+      });
+      category.addEventListener('change', function () {
+        navigateToCatalog(false);
+      });
+    })();
+  </script>
 
   <main class="max-w-6xl mx-auto px-4 pb-24 pt-10 space-y-12">
     <section class="grid lg:grid-cols-2 gap-10 items-start">

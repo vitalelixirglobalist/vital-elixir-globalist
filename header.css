@@ -30,33 +30,33 @@ body {
   height: var(--header-height);
   padding-left: 1rem;
   padding-right: 1rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
 }
 
-.site-logo {
+.header-content > div:first-child {
+  height: 100%;
+}
+
+.site-header .site-logo {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  flex: 0 0 auto;
   height: 100%;
-  max-height: 100%;
 }
 
-.site-logo img {
-  height: 100%;
-  width: auto;
-  max-height: 100%;
+.site-header .site-logo img {
+  height: var(--header-height) !important;
+  width: auto !important;
+  max-height: 100% !important;
+  max-width: none;
   object-fit: contain;
   display: block;
 }
 
-/* Desktop logo size improvement */
-@media (min-width: 1024px) {
-  .site-logo img {
-    max-height: 4.2rem;
-  }
-}
-
 .site-logo:hover,
 .site-logo:focus-visible {
-  transform: scale(1.03);
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.3);
 }
 
@@ -67,10 +67,6 @@ body {
 
   body {
     padding-top: 0px;
-  }
-
-  .site-logo img {
-    max-height: 2.8rem;
   }
 }
 
@@ -95,6 +91,40 @@ body {
   font-weight: 700;
   text-align: center;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobile-header-controls {
+  flex-shrink: 0;
+}
+
+.mobile-currency-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.mobile-currency-label {
+  color: #fff;
+  font-size: 0.6875rem;
+  line-height: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.site-header #menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-header #menu-btn svg {
   flex-shrink: 0;
 }
 
@@ -129,9 +159,9 @@ body {
   overflow: visible;
 }
 
-.floating-action-bar .fab-icon {
-  width: 3rem;
-  height: 3rem;
+.floating-action-bar .fab-stack .fab-icon {
+  width: 3rem !important;
+  height: 3rem !important;
   border-radius: 9999px;
   display: inline-flex;
   align-items: center;
@@ -206,9 +236,9 @@ body {
     padding: 0.4rem 0.4rem 0.2rem;
   }
 
-  .floating-action-bar .fab-icon {
-    width: 2.0rem; /* 🔥 Reduced from 3rem */
-    height: 2.0rem;
+  .floating-action-bar .fab-stack .fab-icon {
+    width: 2rem !important;
+    height: 2rem !important;
   }
 
   .floating-action-bar .fab-icon svg {
@@ -249,15 +279,11 @@ body {
   }
 }
 
-.fab-icon svg {
+.floating-action-bar .fab-stack .fab-icon svg {
   width: 20px !important;
   height: 20px !important;
 }
 
-.site-logo img {
-  height: 55px !important;
-  width: auto !important;
-}
 
 body{
 padding-top:84px !important;
