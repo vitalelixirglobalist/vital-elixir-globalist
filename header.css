@@ -71,6 +71,77 @@ body {
   }
 }
 
+/* Keep the full-height logo while allowing desktop navigation to shrink
+   and wrap inside the viewport instead of pushing currency off-screen. */
+@media (min-width: 1024px) {
+  .site-header .header-content {
+    max-width: none;
+    width: 100%;
+    margin-inline: auto;
+    gap: 0.75rem;
+  }
+
+  .site-header .header-content > div:first-child {
+    flex: 1 1 0%;
+    min-width: 0;
+    gap: 0.75rem;
+  }
+
+  .site-header .header-content > div:nth-child(2) {
+    flex: 0 0 auto;
+  }
+
+  .site-header .desktop-nav {
+    display: grid;
+    flex: 1 1 0%;
+    min-width: 0;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: center;
+    gap: 0.25rem 0.4rem;
+    font-size: 0.75rem;
+    line-height: 1.15;
+  }
+
+  .site-header .desktop-nav a {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  .site-header .header-content > div:nth-child(2) > div:first-child {
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+}
+
+@media (min-width: 1500px) {
+  .site-header .desktop-nav {
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.2;
+  }
+
+  .site-header .header-content > div:nth-child(2) > div:first-child {
+    flex-direction: row;
+    gap: 0.75rem;
+  }
+}
+
+/* Use the existing compact menu on tablet-sized viewports where all
+   desktop links cannot fit comfortably in the unchanged header height. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .site-header .desktop-nav,
+  .site-header .header-content > div:nth-child(2) > div:first-child {
+    display: none;
+  }
+
+  .site-header .mobile-header-controls {
+    display: flex;
+  }
+}
+
 .desktop-nav a {
   color: #e2e8f0;
 }

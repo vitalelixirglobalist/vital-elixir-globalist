@@ -830,8 +830,7 @@ function showToast(message) {
             <div class="pt-2 border-t border-blue-100">
                 <span class="font-bold text-gray-800 underline">
                     Shipping starts from USD 35<br>
-                    (Add many Composition &amp; Shipping remains same)<br>
-                    Within the same shipping tier; charges vary by total box count.
+                    (Add many Composition &amp; Shipping remains same)
                 </span>
             </div>
 
@@ -931,7 +930,7 @@ function showToast(message) {
         host.classList.remove('hidden');
         presetHost.classList.remove('hidden');
         selectedV2Selector=window.vitalPricingV2.mountSelector(host,product,null,presetHost);
-        priceBreakdown.innerHTML='<span class="font-bold underline text-slate-800">Shipping starts from USD 35<br>(Add many Composition &amp; Shipping remains same)<br>Within the same shipping tier; charges vary by total box count.</span>';
+        priceBreakdown.innerHTML='<span class="font-bold underline text-slate-800">Shipping starts from USD 35<br>(Add many Composition &amp; Shipping remains same)</span>';
       }else{
         const host=document.getElementById('vePricingV2Detail');
         const presetHost=document.getElementById('veV2QtyChoices');

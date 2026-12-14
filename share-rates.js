@@ -234,7 +234,7 @@ function copyProductRates(selectedProduct, selectedV2Selector, getSelectedCurren
       (shareDetailsLine ? `${shareDetailsLine}\n` : '') +
       `\n${rateLines.join('\n')}` +
       `\n\nShipping and Documentation charges start from ${formatShareAmount(window.pricingEngine.convertUsdToCurrency(35, currency))}` +
-      '\n(Add many Composition & Shipping remains same)\nWithin the same shipping tier; charges vary by total box count.' +
+      '\n(Add many Composition & Shipping remains same)' +
       `\n\nvisit web - ${productUrl}`;
 
 
