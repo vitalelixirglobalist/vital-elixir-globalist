@@ -30,26 +30,27 @@ body {
   height: var(--header-height);
   padding-left: 1rem;
   padding-right: 1rem;
-  padding-top: 0;
-  padding-bottom: 0;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
   box-sizing: border-box;
 }
 
-.header-content > div:first-child {
-  height: 100%;
+.site-header .header-content > div:first-child {
+  height: var(--header-height);
+  flex-shrink: 0;
 }
 
 .site-header .site-logo {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  height: 100%;
+  height: var(--header-height);
 }
 
 .site-header .site-logo img {
   height: var(--header-height) !important;
   width: auto !important;
-  max-height: 100% !important;
+  max-height: none !important;
   max-width: none;
   object-fit: contain;
   display: block;
