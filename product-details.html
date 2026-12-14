@@ -7,11 +7,14 @@
   <meta name="description" content="See complete medication details, pricing, pack sizes, and trusted export quality information." />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="header.css">
+  <link rel="stylesheet" href="catalog-search.css">
+  <script src="catalog-search.js"></script>
   <script src="currency-utils.js"></script>
   <script src="pricing-engine.js"></script>
   <script src="header.js" defer></script>
   <script src="quote-api.js"></script>
   <script src="pricing-v2.js"></script>
+  <script src="share-rates.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -31,6 +34,14 @@
     }
     .fade-up { animation: floatIn 0.6s ease-out; }
     .glass-card { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); }
+    .detail-catalog-tools {
+      position: sticky;
+      top: 5.2rem;
+      z-index: 40;
+    }
+    @media (max-width: 768px) {
+      .detail-catalog-tools { top: 3.6rem; }
+    }
   </style>
   <script src="dev-fix.js"></script>
     <style>
@@ -173,6 +184,71 @@
     <body class="bg-slate-50 text-slate-800">
     <div id="header-placeholder"></div>
 
+
+  <!-- Catalog navigation stays below the shared fixed header. -->
+  <div class="detail-catalog-tools bg-slate-50 border-b border-slate-200">
+    <form id="detailCatalogSearch" action="/products" method="get"
+      class="max-w-6xl mx-auto px-4 py-3 flex flex-col md:flex-row md:items-center gap-2"
+      role="search">
+      <div class="flex flex-1 min-w-0 gap-2">
+        <div class="catalog-search-host flex-1 min-w-0">
+          <input id="detailSearchBar" name="search" type="search" placeholder="Search medicines..."
+            aria-label="Search medicines" autocomplete="off"
+            class="min-w-0 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand bg-white" />
+        <div id="detailSearchSuggestions" class="catalog-search-suggestions" role="listbox" aria-label="Medicine suggestions" hidden></div>
+        <span class="catalog-search-status sr-only" role="status" aria-live="polite"></span>
+        </div>
+        <button type="submit" class="shrink-0 px-3 py-2 rounded-lg bg-brand text-white font-semibold">Search</button>
+      </div>
+      <select id="detailCategoryFilter" name="category" aria-label="Medicine category" class="w-full md:w-auto md:max-w-[45%] border rounded p-2 bg-white">
+      <option value="all">All Categories</option>
+      <option value="Men’s Health">Men’s Health</option>
+      <option value="Diabetes & Metabolic Care">Diabetes & Metabolic Care</option>
+      <option value="Dermatology & Skin Care">Dermatology & Skin Care</option>
+      <option value="Eye & Allergy Care">Eye & Allergy Care</option>
+      <option value="Hormonal & Thyroid Care">Hormonal & Thyroid Care</option>
+      <option value="Hormonal / Performance Enhancement">Hormonal / Performance Enhancement</option>
+      <option value="Infection & Antiparasitic Treatments">Infection & Antiparasitic Treatments</option>
+      <option value="Neurology">Neurology</option>
+      <option value="Thyroid Treatment">Thyroid Treatment</option>
+      <option value="Allergy / Anxiety">Allergy / Anxiety</option>
+      <option value="Anti-Malarial / Autoimmune">Anti-Malarial / Autoimmune</option>
+      <option value="Addiction Treatment">Addiction Treatment</option>
+      <option value="Anticoagulant">Anticoagulant</option>
+      <option value="Veterinary / Other Uses">Veterinary / Other Uses</option>
+      <option value="Veterinary / Antiparasitic">Veterinary / Antiparasitic</option>
+      <option value="Hormone Therapy">Hormone Therapy</option>
+      <option value="Supplement">Supplement</option>
+      <option value="Allergy / Asthma">Allergy / Asthma</option>
+    </select>
+    </form>
+  </div>
+  <script>
+    (function () {
+      const form = document.getElementById('detailCatalogSearch');
+      const search = document.getElementById('detailSearchBar');
+      const category = document.getElementById('detailCategoryFilter');
+
+      function navigateToCatalog(includeSearch) {
+        const params = new URLSearchParams();
+        if (category.value !== 'all') params.set('category', category.value);
+        const query = includeSearch ? search.value.trim() : '';
+        // The existing catalog decodes its query parameters twice.
+        // Escape literal percent signs so searches such as 0.1% remain valid.
+        if (query) params.set('search', query.replace(/%/g, '%25'));
+        const suffix = params.toString();
+        window.location.assign('/products' + (suffix ? '?' + suffix : ''));
+      }
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        navigateToCatalog(true);
+      });
+      category.addEventListener('change', function () {
+        navigateToCatalog(false);
+      });
+    })();
+  </script>
 
   <main class="max-w-6xl mx-auto px-4 pb-24 pt-10 space-y-12">
     <section class="grid lg:grid-cols-2 gap-10 items-start">
@@ -649,349 +725,9 @@ async function getCachedSingleVariantQuote(product, variant) {
  ***************************************************************/
 
 
-// Identify the correct medication unit from the pack.
-function getShareUnit(variant) {
-  const pack = String(variant.pack || '').trim();
-
-  const rules = [
-    { regex: /\b(tablets?|tabs?)\b/i, unit: 'Tablet' },
-    { regex: /\b(capsules?|caps?)\b/i, unit: 'Capsule' },
-    { regex: /\b(tubes?)\b/i, unit: 'Tube' },
-    { regex: /\b(vials?)\b/i, unit: 'Vial' },
-    { regex: /\b(ampoules?|ampules?|ampo)\b/i, unit: 'Ampoule' },
-    { regex: /\b(sachets?)\b/i, unit: 'Sachet' },
-    { regex: /\b(kwikpens?|solostar\s*pens?|pens?)\b/i, unit: 'Pen' },
-    { regex: /\b(inhalers?)\b/i, unit: 'Inhaler' },
-    { regex: /\b(syringes?)\b/i, unit: 'Syringe' },
-    { regex: /\b(bottles?)\b/i, unit: 'Bottle' }
-  ];
-
-  for (const rule of rules) {
-    if (rule.regex.test(pack)) return rule.unit;
-  }
-
-  return null;
-}
-
-function getShareQuantityLabel(variant) {
-  const quantity = Number(variant.quantity);
-  const pack = String(variant.pack || '').trim();
-
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    throw new Error('Invalid product quantity.');
-  }
-
-  const unit = getShareUnit(variant);
-
-  if (unit) {
-    return `${quantity} ${quantity === 1 ? unit : unit + 's'}`;
-  }
-
-  // If the pack type is unknown, preserve its description.
-  return `${quantity} (${pack || 'quantity'})`;
-}
-
-/***************************************************************
- * MOBILE COPY FALLBACK
- * Shows selectable text if clipboard access is blocked
- ***************************************************************/
-
-function showShareCopyFallback(text) {
-
-  const dialog = document.createElement('div');
-
- dialog.className =
-  'fixed inset-0 bg-black/60 flex items-center ' +
-  'justify-center p-4';
-
-dialog.style.zIndex = '2147483646';
-
-  const panel = document.createElement('div');
-
-  panel.className =
-    'bg-white rounded-2xl p-5 w-full max-w-lg shadow-2xl';
-
-  const heading = document.createElement('h3');
-
-  heading.className = 'text-lg font-bold mb-2';
-  heading.textContent = 'Copy product rates';
-
-  const description = document.createElement('p');
-
-  description.className = 'text-sm text-slate-600 mb-3';
-  description.textContent =
-    'Automatic copying was blocked. Select the text below to copy it.';
-
-  const textarea = document.createElement('textarea');
-
-  textarea.value = text;
-  textarea.readOnly = true;
-  textarea.className =
-    'w-full h-64 border rounded-lg p-3 text-sm';
-
-  const closeButton = document.createElement('button');
-
-  closeButton.type = 'button';
-  closeButton.textContent = 'Close';
-  closeButton.className =
-    'mt-3 px-5 py-2 rounded-lg bg-slate-900 text-white';
-
-  closeButton.onclick = function() {
-    dialog.remove();
-  };
-
-  panel.append(
-    heading,
-    description,
-    textarea,
-    closeButton
-  );
-
-  dialog.appendChild(panel);
-  document.body.appendChild(dialog);
-
-  textarea.focus();
-  textarea.select();
-  textarea.setSelectionRange(0, text.length);
-}
-
-
-/***************************************************************
- * MAIN SHARE BUTTON FUNCTION
- ***************************************************************/
-
 function copyProductRates() {
-
-  const isV2 = Boolean(
-    selectedProduct &&
-    window.vitalPricingV2?.isReady(selectedProduct)
-  );
-
-  if (
-    !selectedProduct ||
-    (!isV2 && (
-      !Array.isArray(selectedProduct.variants) ||
-      !selectedProduct.variants.length
-    ))
-  ) {
-    showToast('Product is still loading.');
-    return;
-  }
-
-  try {
-
-    // Copy the same currency the visitor is looking at.
-    const currency = getSelectedCurrency();
-    const formatShareAmount = (amount) => `${formatSharePrice(amount)} ${currency}`;
-
-    let rateLines;
-    let perUnitSummary = '';
-
-    if (isV2) {
-
-      // V2 prices belong to whole physical packs, not old price tiers.
-      // Keep sharing the published quantity presets, plus the current
-      // custom quantity when it is not already one of those presets.
-      const packaging = selectedProduct.packaging;
-      const unitsPerPack = Number(packaging.units_per_pack);
-      const maxPacks = window.vitalPricingV2.maxPacks(selectedProduct);
-      const selectedPacks = selectedV2Selector.getSelection();
-
-      const presetPacks = (selectedProduct.display_quantities || [])
-        .map(units => Number(units) / unitsPerPack)
-        .filter(packs =>
-          Number.isInteger(packs) &&
-          packs > 0 &&
-          packs <= maxPacks
-        );
-
-      const packCounts = [...new Set([...presetPacks, selectedPacks])]
-        .sort((a, b) => a - b);
-
-      const packUnit = String(packaging.pack_unit || 'pack').trim().toLowerCase();
-      const unit = getShareUnit({ pack: packaging.label });
-      const perUnitLabel = unit
-        ? (unit === 'Tablet' || unit === 'Capsule' ? 'pill' : unit.toLowerCase())
-        : null;
-
-      rateLines = packCounts.map(packs => {
-        const units = packs * unitsPerPack;
-        const priceUsd = window.vitalPricingV2.price(selectedProduct, packs);
-        const price = window.pricingEngine.convertUsdToCurrency(priceUsd, currency);
-        const quantityLabel = getShareQuantityLabel({
-          quantity: units,
-          pack: packaging.label
-        });
-        const packLabel = `${packs} ${packs === 1 ? packUnit : packUnit + 's'}`;
-        // Show the per-unit price only once, above all quantity options.
-        if (perUnitLabel && !perUnitSummary) {
-          perUnitSummary = `(${formatShareAmount(price / units)} per ${perUnitLabel})`;
-        }
-
-        return `${quantityLabel} (${packLabel}) for ${formatShareAmount(price)}`;
-      });
-
-    } else {
-
-      // Preserve the existing legacy sharing behaviour.
-      rateLines = selectedProduct.variants.map(function(variant) {
-        const price = Number(getRegionalPriceData(variant).buyWithUs);
-
-        if (!Number.isFinite(price) || price <= 0) {
-          throw new Error('A product price is unavailable.');
-        }
-
-        const quantityLabel = getShareQuantityLabel(variant);
-        const quantity = Number(variant.quantity);
-        const unit = getShareUnit(variant);
-        const perUnitLabel = unit
-          ? (unit === 'Tablet' || unit === 'Capsule' ? 'pill' : unit.toLowerCase())
-          : null;
-
-        // Keep the existing regional currency conversion; move the unit
-        // price above the quantity list instead of repeating it per row.
-        if (perUnitLabel && !perUnitSummary) {
-          perUnitSummary = `(${formatShareAmount(price / quantity)} per ${perUnitLabel})`;
-        }
-
-        return `${quantityLabel} for ${formatShareAmount(price)}`;
-      });
-
-    }
-
-    const managerKey = encodeURIComponent(
-      selectedProduct.manager_key
-    );
-
-    const productUrl =
-      `https://vitalelixirglobalist.com/product-details?mk=${managerKey}`;
-
-    // Use the product's published packaging label as-is (for example,
-    // "10 Capsules/Strip" or "10 Tablets/Strip"). This is independent of
-    // the visitor's selected currency and does not change price calculations.
-    const packSizeLabel = String(
-      selectedProduct.packaging?.label ||
-      selectedProduct.variants?.[0]?.pack ||
-      ''
-    ).trim();
-    const shareDetailsLine =
-      perUnitSummary + (packSizeLabel ? `(${packSizeLabel})` : '');
-
-    const shareText =
-      `Cost for ${selectedProduct.name}\n` +
-      (shareDetailsLine ? `${shareDetailsLine}\n` : '') +
-      `\n${rateLines.join('\n')}` +
-      `\n\nShipping and Documentation charges start from ${formatShareAmount(window.pricingEngine.convertUsdToCurrency(35, currency))}` +
-      `\n\nvisit web - ${productUrl}`;
-
-
-    /***********************************************************
-     * COPY IMMEDIATELY ON CLICK
-     * Synchronous fallback supports more mobile browsers.
-     ***********************************************************/
-
-    const textArea = document.createElement('textarea');
-
-    textArea.value = shareText;
-    textArea.setAttribute('readonly', '');
-
-    textArea.style.position = 'fixed';
-    textArea.style.top = '0';
-    textArea.style.left = '0';
-    textArea.style.width = '1px';
-    textArea.style.height = '1px';
-    textArea.style.opacity = '0';
-
-    document.body.appendChild(textArea);
-
-    textArea.focus();
-    textArea.select();
-    textArea.setSelectionRange(0, shareText.length);
-
-    let copied = false;
-
-    try {
-      copied = document.execCommand('copy');
-    } finally {
-      document.body.removeChild(textArea);
-    }
-
-    if (copied) {
-
-      showToast('✓ Text copied successfully!');
-      return;
-    }
-
-
-    /***********************************************************
-     * MODERN CLIPBOARD API FALLBACK
-     ***********************************************************/
-
-    if (
-      navigator.clipboard &&
-      navigator.clipboard.writeText
-    ) {
-
-      navigator.clipboard.writeText(shareText)
-        .then(function() {
-
-          showToast('✓ Text copied successfully!');
-
-        })
-        .catch(function(error) {
-
-          console.error(
-            'Clipboard access blocked:',
-            error
-          );
-
-          showShareCopyFallback(shareText);
-
-        });
-
-    } else {
-
-      showShareCopyFallback(shareText);
-
-    }
-
-  } catch (error) {
-
-    console.error(
-      'Unable to copy product rates:',
-      error
-    );
-
-    showToast(
-      error.message || 'Unable to copy product rates.'
-    );
-
-  }
+  window.vegShareRates.copy(selectedProduct, selectedV2Selector, getSelectedCurrency, getRegionalPriceData, showToast);
 }
-
-
-/***************************************************************
- * NOTIFICATION POPUP
- ***************************************************************/
-
-
-/***************************************************************
- * FORMAT SHARE PRICE IN THE DISPLAYED CURRENCY
- ***************************************************************/
-
-function formatSharePrice(value) {
-
-  const number = Number(value);
-
-  if (!Number.isFinite(number)) {
-    throw new Error('Invalid product price.');
-  }
-
-  return Number.isInteger(number)
-    ? String(number)
-    : number.toFixed(2);
-}
-
 
 let actionToastTimer = null;
 
@@ -1099,7 +835,8 @@ function showToast(message) {
 
             <div class="pt-2 border-t border-blue-100">
                 <span class="font-bold text-gray-800 underline">
-                    Shipping starts from USD 35
+                    Shipping starts from USD 35<br>
+                    (Add many Composition &amp; Shipping remains same)
                 </span>
             </div>
 
@@ -1199,7 +936,7 @@ function showToast(message) {
         host.classList.remove('hidden');
         presetHost.classList.remove('hidden');
         selectedV2Selector=window.vitalPricingV2.mountSelector(host,product,null,presetHost);
-        priceBreakdown.innerHTML='<span class="font-bold underline text-slate-800">Shipping starts from USD 35</span>';
+        priceBreakdown.innerHTML='<span class="font-bold underline text-slate-800">Shipping starts from USD 35<br>(Add many Composition &amp; Shipping remains same)</span>';
       }else{
         const host=document.getElementById('vePricingV2Detail');
         const presetHost=document.getElementById('veV2QtyChoices');
@@ -1821,12 +1558,12 @@ if (peopleContainer) {
 
     async function loadProductDetails() {
       try {
-        const [productsRes, contentRes] = await Promise.all([
-            fetch('products-data.json', {cache:'no-store'}),
+        const [products, contentRes] = await Promise.all([
+            window.vegCatalogSearch.loadCatalogue(),
             fetch('product-content.json')
         ]);
 
-        allProducts = await productsRes.json();
+        allProducts = products;
         const productContent = await contentRes.json();
         const identity = getQueryProductIdentity();
 

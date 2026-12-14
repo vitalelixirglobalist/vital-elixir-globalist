@@ -49,8 +49,9 @@
         </select>
       </div>
 
-      <div class="md:hidden flex items-center gap-2">
+      <div class="md:hidden flex items-center gap-2 mobile-header-controls">
 
+        <div class="mobile-currency-control">
         <select
           id="currencySelectMobileTop"
           class="mobile-currency rounded-lg border-2 border-sky-300 bg-white text-slate-900 px-3 py-2 text-sm font-bold focus:outline-none"
@@ -63,7 +64,10 @@
           <option value="GHS">GHS</option>
         </select>
 
-        <button id="menu-btn" class="text-white focus:outline-none">
+          <label for="currencySelectMobileTop" class="mobile-currency-label">Currency change</label>
+        </div>
+
+        <button id="menu-btn" type="button" aria-label="Open menu" class="text-white focus:outline-none">
           <svg
             class="w-7 h-7"
             fill="none"
@@ -77,6 +81,7 @@
               d="M4 6h16M4 12h16m-7 6h7"
             />
           </svg>
+          <span>Menu</span>
         </button>
 
       </div>
